@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       access_password:
-        description: 'Defina uma senha (mínimo 6 caracteres)'
+        description: 'Senha (mínimo 6 caracteres)'
         required: true
         default: '123456'
 
@@ -21,10 +21,14 @@ jobs:
           echo "runner:${{ github.event.inputs.access_password }}" | sudo chpasswd
           sudo usermod -aG sudo runner
 
-      - name: Instalar Servidor de Área de Trabalho
+      - name: Instalar Dependências
         run: |
           sudo apt update
-          sudo DEBIAN_FRONTEND=noninteractive apt install -y xfce4 xfce4-goodies tightvncserver
+          sudo DEBIAN_FRONTEND=noninteractive apt install -y \
+            xfce4 xfce4-goodies \
+            tightvncserver \
+            xfonts-base xfonts-75dpi xfonts-100dpi \
+            dbus-x11
 
       - name: Instalar Ngrok
         run: |
@@ -37,16 +41,17 @@ jobs:
         run: |
           mkdir -p \~/.vnc
           
-          PASSWORD="${{ github.event.inputs.access_password }}"
-          if [ ${#PASSWORD} -lt 6 ]; then
-            PASSWORD="123456"
-            echo "Senha muito curta, usando senha padrão 123456"
-          fi
+          # Cria a senha de forma correta e não-interativa
+          echo "${{ github.event.inputs.access_password }}" | vncpasswd -f > \~/.vnc/passwd
+          chmod 600 \~/.vnc/passwd
           
-          echo -e "$PASSWORD\n$PASSWORD" | vncpasswd
+          # Mata qualquer VNC antigo
+          vncserver -kill :1 || true
           
+          # Inicia o VNC
           vncserver :1 -geometry 1280x720 -depth 24 -localhost no
-          echo "VNC iniciado com sucesso na porta 5901"
+          
+          echo "VNC iniciado com sucesso!"
 
       - name: Autenticar e Expor com Ngrok
         env:
@@ -54,12 +59,12 @@ jobs:
         run: |
           ngrok config add-authtoken $NGROK_AUTHTOKEN
           ngrok tcp 5901 --log=stdout > ngrok.log &
-          sleep 8
+          sleep 10
           echo "===== ENDEREÇO DO NGROK ====="
           grep -o 'tcp://[^ ]*' ngrok.log | head -n 1
           echo "============================="
 
       - name: Manter a Máquina Ativa
         run: |
-          echo "PC virtual rodando! Use o endereço tcp:// que apareceu acima no app VNC."
+          echo "PC virtual rodando!"
           sleep infinity
